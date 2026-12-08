@@ -130,6 +130,7 @@ const mapMouvementCaisse = (r) => ({
   beneficiaire: r.beneficiaire,
   montant: Number(r.montant),
   ouverture: !!r.ouverture,
+  creeLe: r.created_at || "", // heure de saisie : départage les mouvements d'une même date
   piece: pieceFromColumn(r.piece),
   creeParUid: r.cree_par,
 });
