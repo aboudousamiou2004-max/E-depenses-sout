@@ -22,12 +22,12 @@ export default function MobileTabBar({ items, accent, pillId, menu }) {
                 <motion.div
                   layoutId={pillId}
                   className="absolute inset-0 rounded-full shadow-sm"
-                  style={{ background: accent }}
+                  style={item.color ? { background: `linear-gradient(135deg, ${item.color}, ${item.color}cc)`, boxShadow: `0 8px 16px -6px ${item.color}` } : { background: accent }}
                   transition={{ type: "spring", stiffness: 500, damping: 40 }}
                 />
               )}
               <span className="relative z-10 flex h-6 items-center justify-center">
-                <item.icon size={18} strokeWidth={2.3} color={isActive ? "#fff" : undefined} className={isActive ? "" : "text-ink-soft"} />
+                <item.icon size={item.color ? 20 : 18} strokeWidth={2.3} color={isActive ? "#fff" : item.color} className={isActive || item.color ? "" : "text-ink-soft"} />
               </span>
               <span className={`relative z-10 max-w-[64px] truncate text-[10px] font-semibold ${isActive ? "text-white" : "text-ink-soft"}`}>{item.label}</span>
             </NavLink>

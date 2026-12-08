@@ -10,18 +10,52 @@ import { ROLES_ACCES_TOTAL } from "../../lib/modules";
 import { calculerBadges } from "../../lib/nouveautes";
 
 const NAV = [
-  { to: "/depense/caisse", label: "Caisse", icon: Banknote },
-  { to: "/depense", label: "Tableau de bord", icon: LayoutGrid, end: true },
-  { to: "/depense/depenses", label: "Dépenses", icon: Receipt, badgeKey: "depenseDepenses" },
-  { to: "/depense/recettes", label: "Recette et Budget", icon: Wallet, badgeKey: "depenseRecettes" },
-  { to: "/depense/autorisations", label: "Autorisations", icon: ShieldCheck, badgeKey: "depenseAutorisations" },
-  { to: "/depense/analyses", label: "Analyses", icon: LineChart },
-  { to: "/depense/rentabilite", label: "Rentabilité", icon: TrendingUp },
-  { to: "/depense/flux", label: "Flux de trésorerie", icon: TrendingUp },
-  { to: "/depense/banque", label: "Compte bancaire", icon: Landmark },
-  { to: "/depense/partenaires", label: "Partenaires", icon: Handshake },
-  { to: "/depense/journal", label: "Journal", icon: ScrollText },
+  { to: "/depense/caisse", label: "Caisse", icon: Banknote, color: "#FF9F0A" },
+  { to: "/depense", label: "Tableau de bord", icon: LayoutGrid, end: true, color: "#0A84FF" },
+  { to: "/depense/depenses", label: "Dépenses", icon: Receipt, badgeKey: "depenseDepenses", color: "#FF453A" },
+  { to: "/depense/recettes", label: "Recette et Budget", icon: Wallet, badgeKey: "depenseRecettes", color: "#30D158" },
+  { to: "/depense/autorisations", label: "Autorisations", icon: ShieldCheck, badgeKey: "depenseAutorisations", color: "#5E5CE6" },
+  { to: "/depense/analyses", label: "Analyses", icon: LineChart, color: "#BF5AF2" },
+  { to: "/depense/rentabilite", label: "Rentabilité", icon: TrendingUp, color: "#00B8A9" },
+  { to: "/depense/flux", label: "Flux de trésorerie", icon: TrendingUp, color: "#32ADE6" },
+  { to: "/depense/banque", label: "Compte bancaire", icon: Landmark, color: "#0F6C8C" },
+  { to: "/depense/partenaires", label: "Partenaires", icon: Handshake, color: "#FF375F" },
+  { to: "/depense/journal", label: "Journal", icon: ScrollText, color: "#8E8E93" },
 ];
+
+// Entrée de menu : icône plate à la couleur du volet ; le volet actif est mis en avant par un fond
+// teinté de sa couleur qui glisse d'une entrée à l'autre.
+function Volet({ to, end, label, icone: Icone, color, badge, onClick }) {
+  return (
+    <NavLink to={to} end={end} onClick={onClick}>
+      {({ isActive }) => (
+        <div className="group relative flex cursor-pointer items-center gap-3 rounded-2xl px-2.5 py-1.5">
+          {isActive ? (
+            <motion.div
+              layoutId="nav-pill"
+              className="absolute inset-0 rounded-2xl"
+              style={{ background: `linear-gradient(100deg, ${color}2e, ${color}0f)`, boxShadow: `inset 0 0 0 1px ${color}45, 0 8px 18px -10px ${color}` }}
+              transition={{ type: "spring", stiffness: 500, damping: 40 }}
+            />
+          ) : (
+            <div className="absolute inset-0 rounded-2xl bg-white/0 transition-colors group-hover:bg-white/60" />
+          )}
+          <span className="relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors" style={{ background: isActive ? color : `${color}1c`, color: isActive ? "#fff" : color }}>
+            {Icone && <Icone size={17} strokeWidth={2.3} />}
+          </span>
+          <span className={`relative z-10 flex-1 truncate text-[13.5px] tracking-tight transition-colors ${isActive ? "font-bold text-ink" : "font-semibold text-ink-soft group-hover:text-ink"}`}>
+            {label}
+          </span>
+          {badge > 0 && (
+            <span className="relative z-10 flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full bg-[#FF453A] px-1 text-[9.5px] font-bold text-white">
+              {badge > 9 ? "9+" : badge}
+            </span>
+          )}
+        </div>
+      )}
+    </NavLink>
+  );
+}
 
 export default function Sidebar({ open = false, onClose }) {
   const { user, logout } = useAuthStore();
@@ -75,73 +109,12 @@ export default function Sidebar({ open = false, onClose }) {
         </div>
 
         <nav className="mt-4 flex-1 flex flex-col gap-1">
-          {peutGererUtilisateurs && (
-            <NavLink to="/utilisateurs" onClick={onClose}>
-              {({ isActive }) => (
-                <div className="relative px-3 py-2.5 rounded-2xl flex items-center gap-3 group cursor-pointer">
-                  {isActive && (
-                    <motion.div layoutId="nav-pill" className="absolute inset-0 bg-white/85 shadow-[0_4px_16px_rgba(15,23,42,0.10)] rounded-2xl" transition={{ type: "spring", stiffness: 500, damping: 40 }} />
-                  )}
-                  <Users size={18} strokeWidth={2.2} className={`relative z-10 transition-colors ${isActive ? "text-[#0A84FF]" : "text-ink-soft group-hover:text-ink"}`} />
-                  <span className={`relative z-10 text-[13.5px] font-semibold tracking-tight transition-colors ${isActive ? "text-ink" : "text-ink-soft group-hover:text-ink"}`}>Utilisateurs</span>
-                </div>
-              )}
-            </NavLink>
-          )}
+          {peutGererUtilisateurs && <Volet to="/utilisateurs" label="Utilisateurs" icone={Users} color="#007AFF" onClick={onClose} />}
           {NAV.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.end} onClick={onClose}>
-              {({ isActive }) => (
-                <div className="relative px-3 py-2.5 rounded-2xl flex items-center gap-3 group cursor-pointer">
-                  {isActive && (
-                    <motion.div
-                      layoutId="nav-pill"
-                      className="absolute inset-0 bg-white/85 shadow-[0_4px_16px_rgba(15,23,42,0.10)] rounded-2xl"
-                      transition={{ type: "spring", stiffness: 500, damping: 40 }}
-                    />
-                  )}
-                  <item.icon
-                    size={18}
-                    strokeWidth={2.2}
-                    className={`relative z-10 transition-colors ${isActive ? "text-[#0A84FF]" : "text-ink-soft group-hover:text-ink"}`}
-                  />
-                  <span className={`relative z-10 text-[13.5px] font-semibold tracking-tight transition-colors flex-1 truncate ${isActive ? "text-ink" : "text-ink-soft group-hover:text-ink"}`}>
-                    {item.label}
-                  </span>
-                  {item.badgeKey && badges[item.badgeKey] > 0 && (
-                    <span className="relative z-10 min-w-[16px] h-4 px-1 rounded-full bg-[#FF453A] text-white text-[9.5px] font-bold flex items-center justify-center shrink-0">
-                      {badges[item.badgeKey] > 9 ? "9+" : badges[item.badgeKey]}
-                    </span>
-                  )}
-                </div>
-              )}
-            </NavLink>
+            <Volet key={item.to} to={item.to} end={item.end} label={item.label} icone={item.icon} color={item.color} badge={item.badgeKey ? badges[item.badgeKey] : 0} onClick={onClose} />
           ))}
-          {peutGererUtilisateurs && (
-            <NavLink to="/depense/archives" onClick={onClose}>
-              {({ isActive }) => (
-                <div className="relative px-3 py-2.5 rounded-2xl flex items-center gap-3 group cursor-pointer">
-                  {isActive && (
-                    <motion.div layoutId="nav-pill" className="absolute inset-0 bg-white/85 shadow-[0_4px_16px_rgba(15,23,42,0.10)] rounded-2xl" transition={{ type: "spring", stiffness: 500, damping: 40 }} />
-                  )}
-                  <Archive size={18} strokeWidth={2.2} className={`relative z-10 transition-colors ${isActive ? "text-[#0A84FF]" : "text-ink-soft group-hover:text-ink"}`} />
-                  <span className={`relative z-10 text-[13.5px] font-semibold tracking-tight transition-colors ${isActive ? "text-ink" : "text-ink-soft group-hover:text-ink"}`}>Archives</span>
-                </div>
-              )}
-            </NavLink>
-          )}
-          {peutGererUtilisateurs && (
-            <NavLink to="/depense/parametres" onClick={onClose}>
-              {({ isActive }) => (
-                <div className="relative px-3 py-2.5 rounded-2xl flex items-center gap-3 group cursor-pointer">
-                  {isActive && (
-                    <motion.div layoutId="nav-pill" className="absolute inset-0 bg-white/85 shadow-[0_4px_16px_rgba(15,23,42,0.10)] rounded-2xl" transition={{ type: "spring", stiffness: 500, damping: 40 }} />
-                  )}
-                  <Settings size={18} strokeWidth={2.2} className={`relative z-10 transition-colors ${isActive ? "text-[#0A84FF]" : "text-ink-soft group-hover:text-ink"}`} />
-                  <span className={`relative z-10 text-[13.5px] font-semibold tracking-tight transition-colors ${isActive ? "text-ink" : "text-ink-soft group-hover:text-ink"}`}>Paramètres</span>
-                </div>
-              )}
-            </NavLink>
-          )}
+          {peutGererUtilisateurs && <Volet to="/depense/archives" label="Archives" icone={Archive} color="#A2845E" onClick={onClose} />}
+          {peutGererUtilisateurs && <Volet to="/depense/parametres" label="Paramètres" icone={Settings} color="#636366" onClick={onClose} />}
         </nav>
 
         <div className="mt-2 pt-3 border-t border-black/5">

@@ -15,17 +15,18 @@ export default function PeriodeFilter({ extras = [], extraActif = null, onQuitte
   const { periode, setPeriode } = useUIStore();
   const modeJour = !!periode.jour && !extraActif;
 
-  // Hors bouton supplémentaire, Mois et Jour se comportent comme avant (ils basculent l'un vers l'autre).
+  // Hors bouton supplémentaire, Mois et Jour se comportent comme avant (ils basculent l'un vers l'autre), sauf sur les
+  // pages qui ont des boutons supplémentaires : recliquer sur le bouton déjà actif ne change rien.
   function toggleMode() {
     setPeriode({ jour: modeJour ? null : new Date(periode.annee, periode.mois, 1).getDate() });
   }
   function choisirMois() {
-    if (!extraActif) return toggleMode();
+    if (!extraActif) return extras.length && !modeJour ? undefined : toggleMode();
     onQuitterExtra?.();
     setPeriode({ jour: null });
   }
   function choisirJour() {
-    if (!extraActif) return toggleMode();
+    if (!extraActif) return extras.length && modeJour ? undefined : toggleMode();
     onQuitterExtra?.();
     setPeriode({ jour: new Date(periode.annee, periode.mois, 1).getDate() });
   }

@@ -6,7 +6,7 @@ import {
 import { TrendingUp, ChartColumn, ChartPie, Trophy, ArrowDownCircle, ArrowUpCircle, CalendarDays, Receipt, Banknote } from "lucide-react";
 import GlassCard from "../components/ui/GlassCard";
 import StatTile from "../components/ui/StatTile";
-import Icone3D from "../components/ui/Icone3D";
+import IconePastille from "../components/ui/IconePastille";
 import { fmtFCFA } from "../lib/logic";
 import { dansFiltre } from "../lib/caisseFiltre";
 
@@ -32,7 +32,7 @@ function CarteGraphique({ icone, couleur, titre, sousTitre, children, className 
   return (
     <GlassCard className={`p-5 ${className}`} hover={false}>
       <div className="mb-4 flex items-center gap-3">
-        <Icone3D icon={icone} color={couleur} size={34} />
+        <IconePastille icon={icone} color={couleur} size={34} />
         <div className="min-w-0">
           <h3 className="font-bold tracking-tight text-ink">{titre}</h3>
           {sousTitre && <p className="text-[11px] text-ink-soft">{sousTitre}</p>}
@@ -50,13 +50,13 @@ function Vide({ texte }) {
 // Statistiques de la caisse : tout est calculé à partir des mouvements et de la chronologie
 // (qui tient compte des comptes ajustés), donc les graphiques suivent chaque modification.
 export default function CaisseStats({ mouvements, chronologie, filtre }) {
-  // Les statistiques suivent le filtre de dates de la page (jusqu'à une date, ou plage) ; on peut élargir à tout l'historique.
-  const { mode, lo, hi, finBandeau, libelle } = filtre;
+  // Les statistiques suivent le filtre de dates de la page (mois, jour ou plage) ; on peut élargir à tout l'historique.
+  const { mode, lo, hi, libelle } = filtre;
   const [portee, setPortee] = useState("filtre");
-  const dansPortee = (date) => portee === "tout" || dansFiltre(date, mode, lo, hi, finBandeau);
+  const dansPortee = (date) => portee === "tout" || dansFiltre(date, lo, hi);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const lignes = useMemo(() => mouvements.filter((m) => dansPortee(m.date)), [mouvements, portee, mode, lo, hi, finBandeau]);
+  const lignes = useMemo(() => mouvements.filter((m) => dansPortee(m.date)), [mouvements, portee, lo, hi]);
   const sorties = useMemo(() => lignes.filter((m) => m.type === "sortie"), [lignes]);
 
   const totalDot = lignes.filter((m) => m.type === "entree").reduce((t, m) => t + m.montant, 0);
@@ -76,7 +76,7 @@ export default function CaisseStats({ mouvements, chronologie, filtre }) {
     }
     return [...parJour.entries()].filter(([d]) => dansPortee(d)).map(([date, reste]) => ({ date, label: jourCourt(date), reste }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chronologie, portee, mode, lo, hi, finBandeau]);
+  }, [chronologie, portee, lo, hi]);
 
   const parMois = useMemo(() => {
     const map = new Map();
@@ -132,10 +132,10 @@ export default function CaisseStats({ mouvements, chronologie, filtre }) {
       </div>
 
       <div className="mb-5 grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">
-        <StatTile compact icone3d icon={ArrowUpCircle} label="Dépenses" value={fmtFCFA(totalDep)} tone={ROUGE} />
-        <StatTile compact icone3d icon={ArrowDownCircle} label="Dotations" value={fmtFCFA(totalDot)} tone={VERT} />
-        <StatTile compact icone3d icon={Receipt} label={`Moyenne par jour de dépense${joursActifs ? ` (${joursActifs} j)` : ""}`} value={fmtFCFA(moyenneJour)} tone="#0A84FF" />
-        <StatTile compact icone3d icon={Trophy} label={plusGrosse ? `Plus grosse : ${plusGrosse.libelle || "dépense"}` : "Plus grosse dépense"} value={fmtFCFA(plusGrosse?.montant || 0)} tone="#BF5AF2" />
+        <StatTile compact icon={ArrowUpCircle} label="Dépenses" value={fmtFCFA(totalDep)} tone={ROUGE} />
+        <StatTile compact icon={ArrowDownCircle} label="Dotations" value={fmtFCFA(totalDot)} tone={VERT} />
+        <StatTile compact icon={Receipt} label={`Moyenne par jour de dépense${joursActifs ? ` (${joursActifs} j)` : ""}`} value={fmtFCFA(moyenneJour)} tone="#0A84FF" />
+        <StatTile compact icon={Trophy} label={plusGrosse ? `Plus grosse : ${plusGrosse.libelle || "dépense"}` : "Plus grosse dépense"} value={fmtFCFA(plusGrosse?.montant || 0)} tone="#BF5AF2" />
       </div>
 
       {lignes.length === 0 ? (

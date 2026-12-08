@@ -9,9 +9,9 @@ import MobileTabBar from "./MobileTabBar";
 // « Plus » pour le reste), à la demande explicite de l'utilisateur
 // (2026-08-19) : la barre doit être visible partout, pas seulement dans un secteur.
 const NAV_MOBILE = [
-  { to: "/depense", label: "Tableau de bord", icon: LayoutGrid, end: true },
-  { to: "/depense/depenses", label: "Dépenses", icon: Receipt },
-  { to: "/depense/autorisations", label: "Autorisations", icon: ShieldCheck },
+  { to: "/depense", label: "Tableau de bord", icon: LayoutGrid, end: true, color: "#0A84FF" },
+  { to: "/depense/depenses", label: "Dépenses", icon: Receipt, color: "#FF453A" },
+  { to: "/depense/autorisations", label: "Autorisations", icon: ShieldCheck, color: "#5E5CE6" },
 ];
 
 export default function AppLayout() {

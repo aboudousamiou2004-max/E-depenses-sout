@@ -4,20 +4,20 @@ import { AnimatePresence, animate, motion } from "framer-motion";
 import {
   Plus, Banknote, ArrowDownCircle, ArrowUpCircle, ArrowUpRight, ArrowDownLeft, ArrowRight, Pencil, Trash2, FileDown, 
   HandCoins, PiggyBank, CalendarDays, Tag, UserRound, PenLine, TriangleAlert, Check, LoaderCircle, Coins, Sparkles,
-  Paperclip, Eye, FileText, Upload, X, ClipboardCheck, Undo2, List, ChartColumn,
+  Paperclip, Eye, FileText, Upload, X, ClipboardCheck, Undo2, List, ChartColumn, ChevronDown,
 } from "lucide-react";
 import TopBar from "../components/layout/TopBar";
 import GlassCard from "../components/ui/GlassCard";
 import StatTile from "../components/ui/StatTile";
 import Button from "../components/ui/Button";
 import Modal from "../components/ui/Modal";
-import Icone3D from "../components/ui/Icone3D";
+import IconePastille from "../components/ui/IconePastille";
 import ConfirmSuppressionModal from "../components/ui/ConfirmSuppressionModal";
 import { useDataStore } from "../store/dataStore";
 import { useAuthStore } from "../store/authStore";
 import { useUIStore } from "../store/uiStore";
 import { fmtFCFA } from "../lib/logic";
-import { finDePeriode, debutDePeriode, bornesPlage, dansFiltre, libelleFiltre } from "../lib/caisseFiltre";
+import { finDePeriode, debutDePeriode, bornesFiltre, dansFiltre, libelleFiltre } from "../lib/caisseFiltre";
 import { peutModifier as peutModifierRole, peutSupprimer as peutSupprimerRole } from "../lib/modules";
 import { enregistrerMotifSuppression } from "../lib/motifSuppression";
 import { lireFichier, formatTaille, ouvrirPiece } from "../lib/fichiers";
@@ -123,19 +123,22 @@ export default function Caisse() {
 
   const [modal, setModal] = useState(null); // { data, id }
   const [detailId, setDetailId] = useState(null);
+  const [listeCategories, setListeCategories] = useState(false); // liste déroulante des catégories ouverte
   const [onglet, setOnglet] = useState("mouvements"); // "mouvements" | "stats"
+  const [eclat, setEclat] = useState(0); // compteur de clics sur les onglets : relance le signal lumineux
   const [modalCompte, setModalCompte] = useState(null); // { id, date, montant, auto, note }
   const [compteASupprimer, setCompteASupprimer] = useState(null);
   const [toDelete, setToDelete] = useState(null);
-  // Filtre de dates : « jusqua » = depuis le début jusqu'à la date choisie dans le bandeau (par défaut),
+  // Filtre de dates : « periode » = le mois ou le jour choisi dans le bandeau (par défaut),
   // « plage » = entre deux dates, « tout » = tout l'historique.
-  const [mode, setMode] = useState("jusqua");
+  const [mode, setMode] = useState("periode");
   const [du, setDu] = useState("");
   const [au, setAu] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [lecturePiece, setLecturePiece] = useState(false);
   const [filtreCategorie, setFiltreCategorie] = useState(""); // "" = toutes, SANS_CATEGORIE = sans catégorie
+  const [filtreType, setFiltreType] = useState("tout"); // "tout" | "sortie" | "entree" | "compte" (lignes de la liste)
 
   // Chronologie de la caisse : mouvements et comptes « ajustés » (montant saisi à la main) du plus
   // ancien au plus récent. Un compte ajusté est le reste réellement constaté en fin de journée : le
@@ -162,13 +165,12 @@ export default function Caisse() {
     return { avecSolde: lignes, soldeActuel: solde };
   }, [chronologie]);
 
-  const finBandeau = finDePeriode(periode);
-  const [lo, hi] = bornesPlage(du, au);
+  const [lo, hi] = bornesFiltre(mode, periode, du, au);
 
   // Lignes du filtre de dates / recherche, avant le filtre par catégorie.
   const horsFiltreCategorie = useMemo(() => {
     let rows = avecSolde;
-    if (mode !== "tout") rows = rows.filter((m) => dansFiltre(m.date, mode, lo, hi, finBandeau));
+    rows = rows.filter((m) => dansFiltre(m.date, lo, hi));
     if (recherche.trim()) {
       const q = recherche.toLowerCase();
       rows = rows.filter((m) =>
@@ -176,7 +178,7 @@ export default function Caisse() {
       );
     }
     return rows;
-  }, [avecSolde, mode, lo, hi, finBandeau, recherche]);
+  }, [avecSolde, lo, hi, recherche]);
 
   const affiches = useMemo(() => {
     if (!filtreCategorie) return horsFiltreCategorie;
@@ -190,6 +192,8 @@ export default function Caisse() {
   );
   const existeSansCategorie = caisse.some((m) => m.type === "sortie" && !m.categorie);
 
+  // Le filtre par type agit sur la liste seulement : les totaux du haut continuent de porter sur la période.
+  const visibles = filtreType === "tout" ? affiches : affiches.filter((m) => m.type === filtreType);
   const totalEntrees = affiches.filter((m) => m.type === "entree").reduce((s, m) => s + m.montant, 0);
   const totalSorties = affiches.filter((m) => m.type === "sortie").reduce((s, m) => s + m.montant, 0);
 
@@ -197,14 +201,16 @@ export default function Caisse() {
   // réduites à ce que l'utilisateur tape (sauf si le texte est déjà une proposition exacte).
   const categorieSaisie = (modal?.data.categorie || "").trim().toLowerCase();
   const propositionsCategorie = useMemo(() => {
-    const toutes = [...new Set([...CATEGORIES_CAISSE, ...categoriesUtilisees])];
+    const uniques = new Map([...categoriesUtilisees, ...CATEGORIES_CAISSE].map((c) => [c.trim().toLowerCase(), c.trim()]));
+    const toutes = [...uniques.values()].sort((a, b) => a.localeCompare(b, "fr"));
     if (!categorieSaisie || toutes.some((c) => c.toLowerCase() === categorieSaisie)) return toutes;
     return toutes.filter((c) => c.toLowerCase().includes(categorieSaisie));
   }, [categoriesUtilisees, categorieSaisie]);
 
-  function ouvrirCreation(type = "sortie") { setError(""); setModal({ data: { ...VIDE(), type }, id: null }); }
+  function ouvrirCreation(type = "sortie") { setError(""); setListeCategories(false); setModal({ data: { ...VIDE(), type }, id: null }); }
   function ouvrirEdition(m) {
     setError("");
+    setListeCategories(false);
     setModal({ data: { date: m.date, type: m.type, libelle: m.libelle, montant: m.montant, categorie: m.categorie, beneficiaire: m.beneficiaire, piece: m.piece || null }, id: m.id });
   }
   const majChamp = (champ, valeur) => setModal((m) => ({ ...m, data: { ...m.data, [champ]: valeur } }));
@@ -263,12 +269,14 @@ export default function Caisse() {
 
   function exporterExcel() {
     const dateFr = (d) => (d ? new Date(d).toLocaleDateString("fr-FR") : "");
-    const lignes = [
-      ...affiches.map((m) => ({
+    const lignes = filtreType === "compte"
+      ? [...comptesListe].sort((a, b) => (a.date < b.date ? -1 : 1)).map((c) => ({
+        Date: dateFr(c.date), Libellé: "Compte effectué", Remarque: c.note || "", Ajusté: c.montant !== null ? "Oui" : "", "Reste en caisse": montantCompte(c),
+      }))
+      : visibles.map((m) => ({
         Date: dateFr(m.date), Libellé: m.libelle, Catégorie: m.categorie || "",
         Bénéficiaire: m.beneficiaire || "", Justificatif: m.piece ? "Oui" : "", Entrée: m.type === "entree" ? m.montant : "", Sortie: m.type === "sortie" ? m.montant : "", "Reste en caisse": m.solde,
-      })),
-    ];
+      }));
     const ws = XLSX.utils.json_to_sheet(lignes);
     ws["!cols"] = [{ wch: 12 }, { wch: 30 }, { wch: 22 }, { wch: 20 }, { wch: 13 }, { wch: 14 }, { wch: 14 }, { wch: 16 }];
     const wb = XLSX.utils.book_new();
@@ -305,15 +313,23 @@ export default function Caisse() {
   // Jours où la caisse a payé des dépenses mais sans compte effectué : ils allument le signal du bouton.
   const joursSansCompte = [...sortiesParJour.keys()].filter((d) => !caisseComptes.some((c) => c.date === d)).length;
 
-  // Reste en caisse affiché : le reste à la fin de la période filtrée (au plus tard aujourd'hui), ou le reste actuel.
-  const finAffichage = mode === "plage" ? (hi || aujourdhui()) : mode === "jusqua" ? (finBandeau < aujourdhui() ? finBandeau : aujourdhui()) : "";
+  // Reste en caisse affiché : le reste à la fin de la période filtrée, ou le reste actuel. La date est ramenée au plus
+  // tard à aujourd'hui, ou au dernier mouvement s'il est daté dans le futur : le KPI porte ainsi sur les mêmes lignes
+  // que la liste et les totaux.
+  const derniereDate = caisse.reduce((d, m) => (m.date > d ? m.date : d), aujourdhui());
+  const finAffichage = mode === "tout" ? "" : hi && hi < derniereDate ? hi : derniereDate;
   const resteAffiche = mode === "tout" ? soldeActuel : resteAu(finAffichage);
-  const texteFiltre = libelleFiltre(mode, lo, hi, finBandeau);
+  const texteFiltre = libelleFiltre(mode, periode, lo, hi);
+
+  function choisirType(type) {
+    setFiltreType(type);
+    if (type === "entree" || type === "compte") setFiltreCategorie(""); // les catégories ne concernent que les dépenses
+  }
 
   function choisirMode(nouveau) {
     if (nouveau === "plage" && !du && !au) {
       setDu(debutDePeriode(periode));
-      setAu(finBandeau < aujourdhui() ? finBandeau : aujourdhui());
+      setAu(finDePeriode(periode) < aujourdhui() ? finDePeriode(periode) : aujourdhui());
     }
     setMode(nouveau);
   }
@@ -322,12 +338,12 @@ export default function Caisse() {
   // Un compte se place à la fin de son jour. Il disparaît quand un filtre de catégorie est actif.
   const comptesListe = caisseComptes.filter((c) =>
     !filtreCategorie
-    && dansFiltre(c.date, mode, lo, hi, finBandeau)
+    && dansFiltre(c.date, lo, hi)
     && (!recherche.trim() || `compte effectué ${c.note}`.toLowerCase().includes(recherche.trim().toLowerCase()))
   );
   const lignesListe = [
-    ...affiches.map((m) => ({ ...m, rang: 0 })),
-    ...comptesListe.map((c) => ({ kind: "compte", id: `compte-${c.id}`, date: c.date, c, rang: 1 })),
+    ...visibles.map((m) => ({ ...m, rang: 0 })),
+    ...(filtreType === "tout" || filtreType === "compte" ? comptesListe : []).map((c) => ({ kind: "compte", id: `compte-${c.id}`, date: c.date, c, rang: 1 })),
   ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.rang - b.rang)).reverse();
 
   function ouvrirCompte(c) {
@@ -367,9 +383,32 @@ export default function Caisse() {
   const detail = detailId ? avecSolde.find((m) => m.id === detailId) || null : null;
   const etatVide = (
     <div className="flex flex-col items-center gap-3 py-6 text-center">
-      <Icone3D icon={Banknote} color={ACCENT} size={64} flotte />
+      <IconePastille icon={Banknote} color={ACCENT} size={64} />
       <p className="text-[13px] font-medium text-ink-soft">Aucun mouvement de caisse pour cet affichage.</p>
       {peutModifier && <Button icon={Plus} onClick={() => ouvrirCreation("sortie")}>Ajouter une dépense</Button>}
+    </div>
+  );
+
+  // Filtre par type de ligne, affiché dans le bandeau à côté du sélecteur de dates (même style compact).
+  const filtreTypeControle = (
+    <div className="glass flex max-w-full flex-wrap items-center gap-1 rounded-2xl p-1">
+      {[
+        { id: "tout", label: "Tout", couleur: ACCENT, nombre: affiches.length + comptesListe.length },
+        { id: "sortie", label: "Dépenses", couleur: "#d9362c", nombre: affiches.filter((m) => m.type === "sortie").length },
+        { id: "entree", label: "Dotations", couleur: "#1f9e43", nombre: affiches.filter((m) => m.type === "entree").length },
+        { id: "compte", label: "Comptes", couleur: "#5E5CE6", nombre: comptesListe.length },
+      ].map((o) => (
+        <button
+          key={o.id} type="button" onClick={() => choisirType(o.id)} aria-pressed={filtreType === o.id}
+          className={`relative flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${filtreType === o.id ? "text-white" : "text-ink-soft hover:text-ink"}`}
+        >
+          {filtreType === o.id && (
+            <motion.span layoutId="caisse-filtre-type" className="absolute inset-0 rounded-xl" style={{ background: o.couleur }} transition={{ type: "spring", stiffness: 420, damping: 32 }} />
+          )}
+          <span className="relative">{o.label}</span>
+          <span className={`relative tabular rounded-full px-1.5 text-[10.5px] ${filtreType === o.id ? "bg-white/25" : "bg-black/[0.06]"}`}>{o.nombre}</span>
+        </button>
+      ))}
     </div>
   );
 
@@ -384,8 +423,9 @@ export default function Caisse() {
           { id: "plage", label: "Plage", onClick: () => choisirMode("plage") },
           { id: "tout", label: "Tous", onClick: () => choisirMode("tout") },
         ]}
-        periodeExtraActif={mode === "jusqua" ? null : mode}
-        onQuitterPeriodeExtra={() => setMode("jusqua")}
+        periodeExtraActif={mode === "periode" ? null : mode}
+        onQuitterPeriodeExtra={() => setMode("periode")}
+        controles={onglet === "mouvements" ? filtreTypeControle : null}
         action={
           <motion.button
             type="button" onClick={exporterExcel} title="Exporter Excel" aria-label="Exporter Excel"
@@ -399,10 +439,10 @@ export default function Caisse() {
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 mb-5">
-        <StatTile compact icone3d icon={ArrowDownCircle} label="Dotations (affichées)" value={(totalEntrees > 0 ? "+" : "") + fmtFCFA(totalEntrees)} tone="#30D158" />
-        <StatTile compact icone3d icon={ArrowUpCircle} label="Dépenses (affichées)" value={(totalSorties > 0 ? "-" : "") + fmtFCFA(totalSorties)} tone="#FF453A" />
+        <StatTile compact icon={ArrowDownCircle} label="Dotations (affichées)" value={(totalEntrees > 0 ? "+" : "") + fmtFCFA(totalEntrees)} tone="#30D158" />
+        <StatTile compact icon={ArrowUpCircle} label="Dépenses (affichées)" value={(totalSorties > 0 ? "-" : "") + fmtFCFA(totalSorties)} tone="#FF453A" />
         <div className="col-span-2 lg:col-span-1">
-          <StatTile compact icone3d icon={Banknote} label={mode !== "tout" ? `Reste en caisse au ${new Date(finAffichage).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}` : "Reste en caisse"} value={fmtFCFA(resteAffiche)} tone={resteAffiche < 0 ? "#FF453A" : ACCENT} />
+          <StatTile compact icon={Banknote} label={mode !== "tout" ? `Reste en caisse au ${new Date(finAffichage).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}` : "Reste en caisse"} value={fmtFCFA(resteAffiche)} tone={resteAffiche < 0 ? "#FF453A" : ACCENT} />
         </div>
       </div>
 
@@ -426,39 +466,57 @@ export default function Caisse() {
             </motion.div>
           ) : (
             <motion.p key="texte" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="ml-1 text-[12px] text-ink-soft">
-              {mode === "jusqua" ? `${texteFiltre}, depuis le premier mouvement.` : "Tous les mouvements, sans limite de date."}
+              {mode === "periode" ? `${texteFiltre}. Le reste en caisse tient compte de tout ce qui précède.` : "Tous les mouvements, sans limite de date."}
             </motion.p>
           )}
         </AnimatePresence>
       </div>
 
-      <div className="glass relative mb-5 flex w-full gap-1 rounded-2xl p-1 sm:w-fit">
+      <div role="tablist" className="mx-auto mb-4 flex w-fit gap-0.5 rounded-full bg-black/[0.06] p-0.5 sm:mx-0">
         {[
-          { id: "mouvements", label: "Mouvements", icone: List },
-          { id: "stats", label: "Statistiques", icone: ChartColumn },
-        ].map((o) => (
-          <button
-            key={o.id} type="button" onClick={() => setOnglet(o.id)}
-            className={`relative flex flex-1 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-[13.5px] font-bold transition-colors sm:flex-none ${onglet === o.id ? "text-white" : "text-ink-soft hover:text-ink"}`}
-          >
-            {onglet === o.id && (
-              <motion.span layoutId="caisse-onglet" className="absolute inset-0 rounded-xl" style={{ background: `linear-gradient(135deg, ${ACCENT}, #d98200)`, boxShadow: `0 8px 20px -6px ${ACCENT}aa` }} transition={{ type: "spring", stiffness: 420, damping: 32 }} />
-            )}
-            <o.icone size={16} strokeWidth={2.4} className="relative" />
-            <span className="relative">{o.label}</span>
-          </button>
-        ))}
+          { id: "mouvements", label: "Mouvements", icone: List, color: ACCENT },
+          { id: "stats", label: "Statistiques", icone: ChartColumn, color: "#5E5CE6" },
+        ].map((o) => {
+          const actif = onglet === o.id;
+          return (
+            <button
+              key={o.id} type="button" role="tab" aria-selected={actif} onClick={() => { setOnglet(o.id); setEclat((n) => n + 1); }}
+              className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-bold tracking-tight transition-colors ${actif ? "text-ink" : "text-ink-soft hover:text-ink"}`}
+            >
+              {actif && (
+                <motion.span
+                  layoutId="caisse-onglet"
+                  className="absolute inset-0 rounded-full bg-white"
+                  style={{ boxShadow: `0 0 0 1px ${o.color}55, 0 0 12px ${o.color}66` }}
+                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                />
+              )}
+              {actif && eclat > 0 && (
+                // Signal lumineux : un halo de la couleur de l'onglet jaillit puis s'éteint à chaque clic.
+                <motion.span
+                  key={eclat}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 rounded-full"
+                  initial={{ opacity: 1, boxShadow: `0 0 0 0px ${o.color}cc, 0 0 8px 2px ${o.color}cc` }}
+                  animate={{ opacity: 0, boxShadow: `0 0 0 12px ${o.color}00, 0 0 34px 14px ${o.color}00` }}
+                  transition={{ duration: 0.8, ease: "easeOut" }}
+                />
+              )}
+              <o.icone size={13} strokeWidth={2.5} className="relative transition-colors" style={actif ? { color: o.color } : undefined} />
+              <span className="relative">{o.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {onglet === "stats" ? (
         <Suspense fallback={<p className="py-10 text-center text-[13px] text-ink-soft">Chargement des statistiques…</p>}>
-          <CaisseStats mouvements={avecSolde} chronologie={chronologie} filtre={{ mode, lo, hi, finBandeau, libelle: texteFiltre }} />
+          <CaisseStats mouvements={avecSolde} chronologie={chronologie} filtre={{ mode, lo, hi, libelle: texteFiltre }} />
         </Suspense>
       ) : (
         <>
         <div className="flex items-center gap-3 flex-wrap mb-4">
-          <span className="text-[12.5px] text-ink-soft font-medium">{affiches.length} mouvement(s){comptesListe.length > 0 ? ` · ${comptesListe.length} compte${comptesListe.length > 1 ? "s" : ""}` : ""}</span>
-          <label className="relative flex w-full items-center sm:w-auto">
+          <label className={`relative w-full items-center sm:w-auto ${filtreType === "entree" || filtreType === "compte" ? "hidden" : "flex"}`}>
             <Tag size={14} strokeWidth={2.4} className="pointer-events-none absolute left-3 text-ink-soft/70" />
             <select
               value={filtreCategorie}
@@ -724,7 +782,7 @@ export default function Caisse() {
         onClose={() => setModal(null)}
         title={modal?.id ? (modal.data.type === "entree" ? "Modifier la dotation" : "Modifier la dépense") : (modal?.data.type === "entree" ? "Nouvelle dotation" : "Nouvelle dépense")}
         moduleLabel="Caisse courante"
-        iconNode={<Icone3D icon={Banknote} color={ACCENT} size={46} flotte />}
+        iconNode={<IconePastille icon={Banknote} color={ACCENT} size={46} />}
         accent={ACCENT}
         feuille
         footerCollant
@@ -759,7 +817,7 @@ export default function Caisse() {
                       />
                     )}
                     <span className="relative flex flex-col items-start gap-2.5">
-                      <Icone3D icon={t.icone} color={t.couleur} size={40} flotte={actif} />
+                      <IconePastille icon={t.icone} color={t.couleur} size={40} />
                       <span className="min-w-0">
                         <span className={`block text-[14px] font-bold leading-tight ${actif ? "text-ink" : "text-ink-soft"}`}>{t.titre}</span>
                         <span className="block text-[11px] leading-snug text-ink-soft/80 mt-0.5">{t.sous}</span>
@@ -848,28 +906,58 @@ export default function Caisse() {
                   transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
                   className="-mx-1 overflow-hidden px-1"
                 >
-                  <Champ label="Catégorie" icone={Tag} couleur={cfg.couleur} hint="Choisissez une proposition ou saisissez la vôtre">
-                    <input className={CLASSE_CHAMP} value={modal.data.categorie} onChange={(e) => majChamp("categorie", e.target.value)} />
+                  <Champ label="Catégorie" icone={Tag} couleur={cfg.couleur}>
+                    <input
+                      className={`${CLASSE_CHAMP} pr-11`}
+                      value={modal.data.categorie}
+                      placeholder="Choisir ou saisir une catégorie"
+                      role="combobox" aria-expanded={listeCategories} aria-controls="liste-categories-caisse" autoComplete="off"
+                      onChange={(e) => { majChamp("categorie", e.target.value); setListeCategories(true); }}
+                      onFocus={() => setListeCategories(true)}
+                      onClick={() => setListeCategories(true)}
+                      onBlur={() => setListeCategories(false)}
+                      onKeyDown={(e) => { if (e.key === "Escape") setListeCategories(false); }}
+                    />
+                    <button
+                      type="button" tabIndex={-1} aria-label="Afficher les catégories"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => setListeCategories((v) => !v)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-xl p-2 text-ink-soft hover:bg-black/[0.05]"
+                    >
+                      <ChevronDown size={16} strokeWidth={2.4} className={`transition-transform duration-200 ${listeCategories ? "rotate-180" : ""}`} />
+                    </button>
                   </Champ>
-                  {propositionsCategorie.length > 0 && (
-                    <div className="-mt-1 mb-3.5 flex flex-wrap gap-1.5">
-                      {propositionsCategorie.map((c) => {
-                        const actif = modal.data.categorie.trim().toLowerCase() === c.toLowerCase();
-                        return (
-                          <motion.button
-                            type="button"
-                            key={c}
-                            whileTap={{ scale: 0.92 }}
-                            onClick={() => majChamp("categorie", actif ? "" : c)}
-                            className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition-colors ${actif ? "text-white" : "bg-black/[0.05] text-ink-soft hover:bg-black/[0.09]"}`}
-                            style={actif ? { background: cfg.couleur, boxShadow: `0 4px 12px ${cfg.couleur}55` } : undefined}
-                          >
-                            {c}
-                          </motion.button>
-                        );
-                      })}
-                    </div>
-                  )}
+                  <AnimatePresence initial={false}>
+                    {listeCategories && (
+                      <motion.div
+                        id="liste-categories-caisse"
+                        initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                        className="-mt-2 mb-3.5 overflow-hidden"
+                      >
+                        {/* preventDefault : le champ garde le focus pendant qu'on touche ou fait défiler la liste */}
+                        <div role="listbox" onMouseDown={(e) => e.preventDefault()} className="glass max-h-48 overflow-y-auto rounded-2xl p-1">
+                          {propositionsCategorie.map((c) => {
+                            const actif = modal.data.categorie.trim().toLowerCase() === c.toLowerCase();
+                            return (
+                              <button
+                                type="button" role="option" aria-selected={actif}
+                                key={c}
+                                onClick={() => { majChamp("categorie", actif ? "" : c); setListeCategories(false); }}
+                                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-[13.5px] transition-colors ${actif ? "font-bold text-ink bg-black/[0.06]" : "font-medium text-ink hover:bg-black/[0.04]"}`}
+                              >
+                                <span className="truncate">{c}</span>
+                                {actif && <Check size={15} strokeWidth={3} className="shrink-0" style={{ color: cfg.couleur }} />}
+                              </button>
+                            );
+                          })}
+                          {propositionsCategorie.length === 0 && (
+                            <p className="px-3 py-2.5 text-[12.5px] text-ink-soft">Nouvelle catégorie : « {modal.data.categorie.trim()} » sera enregistrée telle quelle.</p>
+                          )}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -897,7 +985,7 @@ export default function Caisse() {
                         {modal.data.piece.type.startsWith("image/") ? (
                           <img src={modal.data.piece.dataURL} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
                         ) : (
-                          <Icone3D icon={FileText} color="#FF453A" size={44} />
+                          <IconePastille icon={FileText} color="#FF453A" size={44} />
                         )}
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[13px] font-bold text-ink">{modal.data.piece.nom}</p>
@@ -937,7 +1025,7 @@ export default function Caisse() {
         onClose={() => setDetailId(null)}
         title={detail ? (detail.libelle || (detail.type === "entree" ? "Dotation" : "Dépense")) : ""}
         moduleLabel={detail ? `${TYPES[detail.type].titre} de caisse` : "Caisse courante"}
-        iconNode={detail && <Icone3D icon={TYPES[detail.type].icone} color={TYPES[detail.type].couleur} size={46} flotte />}
+        iconNode={detail && <IconePastille icon={TYPES[detail.type].icone} color={TYPES[detail.type].couleur} size={46} />}
         accent={ACCENT}
         feuille
         footerCollant
@@ -980,7 +1068,7 @@ export default function Caisse() {
                     {detail.piece.type.startsWith("image/") ? (
                       <img src={detail.piece.dataURL} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" />
                     ) : (
-                      <Icone3D icon={FileText} color="#FF453A" size={44} />
+                      <IconePastille icon={FileText} color="#FF453A" size={44} />
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="text-[11px] font-semibold text-ink-soft">Justificatif</p>
@@ -1001,7 +1089,7 @@ export default function Caisse() {
         onClose={() => setModalCompte(null)}
         title={modalCompte?.id ? "Modifier le compte" : "Compte effectué"}
         moduleLabel="Caisse courante"
-        iconNode={<Icone3D icon={ClipboardCheck} color="#5E5CE6" size={46} flotte />}
+        iconNode={<IconePastille icon={ClipboardCheck} color="#5E5CE6" size={46} />}
         accent={ACCENT}
         feuille
         footerCollant
