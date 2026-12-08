@@ -150,7 +150,8 @@ export default function Caisse() {
       ...caisse.map((m) => ({ date: m.date, rang: 0, m: m.ouverture ? { ...m, libelle: "Dotation initiale" } : m })),
       ...caisseComptes.filter((c) => c.montant !== null).map((c) => ({ date: c.date, rang: 1, c })),
     ];
-    return evenements.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.rang - b.rang));
+    // Même date : les mouvements dans l'ordre de saisie (le compte de fin de journée en dernier).
+    return evenements.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.rang - b.rang || (a.m?.creeLe || "").localeCompare(b.m?.creeLe || "")));
   }, [caisse, caisseComptes]);
 
   // Historique complet avec reste en caisse après chaque mouvement, et reste actuel.
